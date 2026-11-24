@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { Footer } from "@/components/layout/footer";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button, LinkButton } from "@/components/ui/button";
 import {
   getPublicPartnerRoomById,
+  getOwnRoomApplication,
+  type OwnRoomApplicationStatus,
   isOwnPartnerRoom,
   type PublicPartnerRoom,
 } from "@/lib/data/partner-rooms";
@@ -16,6 +18,10 @@ import { createClient } from "@/lib/supabase/client";
 export default function PartnerRoomDetailsPage() {
   const params = useParams<{ roomId: string }>();
   const roomId = params.roomId;
+  const generation = useRef(0);
+  const [application, setApplication] = useState<OwnRoomApplicationStatus | null>(null);
+  const [reload, setReload] = useState(0);
+  const [loadedRoomId, setLoadedRoomId] = useState<string | null>(null);
   const [room, setRoom] = useState<PublicPartnerRoom | null>(null);
   const [ownedRoomId, setOwnedRoomId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -23,21 +29,35 @@ export default function PartnerRoomDetailsPage() {
 
   useEffect(() => {
     let active = true;
+    const invalidate = () => { ++generation.current; };
+    let identity: string | null | undefined;
+    const supabase = createClient();
 
     async function loadInitialRoom() {
+      const request = ++generation.current;
       setIsLoading(true);
+      setLoadError(null);
+      setRoom(null);
+      setApplication(null);
+      setOwnedRoomId(null);
       try {
-        const supabase = createClient();
         const publicRoom = await getPublicPartnerRoomById(supabase, roomId);
 
-        const owned = publicRoom && await checkRoomOwnership(supabase, publicRoom.id);
-        if (!active) return;
+        const { data: { user }, error: authError } = await supabase.auth.getUser();
+        if (authError && authError.name !== "AuthSessionMissingError") throw new Error("Unable to verify your application history.");
+        const [owned, existing] = await Promise.all([
+          user && publicRoom ? checkRoomOwnership(supabase, publicRoom.id) : false,
+          user && publicRoom ? getOwnRoomApplication(supabase, publicRoom.id) : null,
+        ]);
+        if (!active || request !== generation.current) return;
 
-        setOwnedRoomId(owned ? publicRoom.id : null);
+        setApplication(existing);
+        setLoadedRoomId(roomId);
+        setOwnedRoomId(owned && publicRoom ? publicRoom.id : null);
         setRoom(publicRoom);
         setLoadError(null);
       } catch (error) {
-        if (!active) return;
+        if (!active || request !== generation.current) return;
 
         setLoadError(
           error instanceof Error
@@ -45,37 +65,40 @@ export default function PartnerRoomDetailsPage() {
             : "Unable to load this partner room.",
         );
       } finally {
-        if (active) {
+        if (active && request === generation.current) {
           setIsLoading(false);
         }
       }
     }
 
+    // Auth callbacks stay synchronous: do not await Supabase calls under its auth lock.
+    const refresh = () => {
+      ++generation.current;
+      setApplication(null);
+      setLoadedRoomId(null);
+      setIsLoading(true);
+      setOwnedRoomId(null);
+      queueMicrotask(() => { if (active) void loadInitialRoom(); });
+    };
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      const nextIdentity = session?.user.id ?? null;
+      if (nextIdentity !== identity) {
+        identity = nextIdentity;
+        refresh();
+      }
+    });
+    window.addEventListener("focus", refresh);
     void loadInitialRoom();
 
     return () => {
       active = false;
+      invalidate();
+      subscription.unsubscribe();
+      window.removeEventListener("focus", refresh);
     };
-  }, [roomId]);
+  }, [roomId, reload]);
 
-  const retryLoadRoom = async () => {
-    setIsLoading(true);
-    setLoadError(null);
-
-    try {
-      const supabase = createClient();
-      const publicRoom = await getPublicPartnerRoomById(supabase, roomId);
-      const owned = publicRoom && await checkRoomOwnership(supabase, publicRoom.id);
-      setOwnedRoomId(owned ? publicRoom.id : null);
-      setRoom(publicRoom);
-    } catch (error) {
-      setLoadError(
-        error instanceof Error ? error.message : "Unable to load this partner room.",
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const retryLoadRoom = () => setReload((value) => value + 1);
 
   const createdLabel = useMemo(() => {
     if (!room) return "";
@@ -102,7 +125,7 @@ export default function PartnerRoomDetailsPage() {
           description="Review full host and teammate requirement information before requesting to join."
         />
 
-        {isLoading ? (
+        {isLoading || loadedRoomId !== roomId && !loadError ? (
           <section className="rounded-2xl border border-[#E0E2E6] bg-white p-10 text-center">
             <p className="text-sm text-[#5B6472]">Loading room details...</p>
           </section>
@@ -175,6 +198,13 @@ export default function PartnerRoomDetailsPage() {
                 <span className="rounded-full border border-[#DDE2E9] bg-[#F7F8FA] px-3 py-1 text-xs font-semibold text-[#324053]">
                   Your Room
                 </span>
+              ) : application ? (
+                <div role="status">
+                  <span className={application.status === "accepted" ? "text-green-900" : application.status === "rejected" ? "text-red-900" : "text-amber-900"}>
+                    {application.status.charAt(0).toUpperCase() + application.status.slice(1)}
+                  </span>
+                  <p className="text-sm">You have already applied to this room. You cannot apply again.</p>
+                </div>
               ) : availableAdditionalPlaces > 0 ? (
                 <LinkButton href={`/partners/${room.id}/join`} variant="primary">
                   Request to Join

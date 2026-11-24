@@ -39,6 +39,7 @@ export default function PartnerDirectoryPage() {
 
     async function loadInitialRooms() {
       const request = ++generation;
+      setViewer(null);
       try {
         const supabase = createClient();
         const publicRooms = await listPublicPartnerRooms(supabase);
@@ -88,10 +89,12 @@ export default function PartnerDirectoryPage() {
     const refreshRooms = () => { void loadInitialRooms(); };
     refreshRooms();
     window.addEventListener("focus", refreshRooms);
+    window.addEventListener("pageshow", refreshRooms);
 
     return () => {
       active = false;
       window.removeEventListener("focus", refreshRooms);
+      window.removeEventListener("pageshow", refreshRooms);
     };
   }, [reload]);
 

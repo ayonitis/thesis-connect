@@ -1,15 +1,18 @@
 "use client";
 
 import type { FormEvent, ReactNode } from "react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { Footer } from "@/components/layout/footer";
 import { PageHeader } from "@/components/layout/page-header";
-import { Button } from "@/components/ui/button";
+import { Button, LinkButton } from "@/components/ui/button";
 import { DEPARTMENTS, type DepartmentValue } from "@/lib/departments";
 import {
   getPublicPartnerRoomById,
+  getOwnRoomApplication,
+  type OwnRoomApplicationStatus,
   submitRoomApplication,
+  DUPLICATE_ROOM_APPLICATION_MESSAGE,
   type PublicPartnerRoom,
 } from "@/lib/data/partner-rooms";
 import { createClient } from "@/lib/supabase/client";
@@ -33,6 +36,12 @@ const initialState: JoinFormState = {
 export default function JoinRoomPage() {
   const params = useParams<{ roomId: string }>();
   const roomId = params.roomId;
+  const generation = useRef(0);
+  const activeRoomId = useRef<string | null>(null);
+  const submission = useRef<number | null>(null);
+  const [application, setApplication] = useState<OwnRoomApplicationStatus | null>(null);
+  const [reload, setReload] = useState(0);
+  const [loadedRoomId, setLoadedRoomId] = useState<string | null>(null);
   const [room, setRoom] = useState<PublicPartnerRoom | null>(null);
   const [isLoadingRoom, setIsLoadingRoom] = useState(true);
   const [roomError, setRoomError] = useState<string | null>(null);
@@ -44,24 +53,39 @@ export default function JoinRoomPage() {
   const [showContactWarning, setShowContactWarning] = useState(false);
 
   useEffect(() => {
-    let cancelled = false;
+    activeRoomId.current = roomId;
+    let active = true;
+    const invalidate = () => { ++generation.current; };
+    let identity: string | null | undefined;
+    const supabase = createClient();
 
     const loadRoom = async () => {
+      const request = ++generation.current;
       setIsLoadingRoom(true);
       setRoomError(null);
+      setRoom(null);
+      setApplication(null);
+      setSubmitted(false);
+      setSubmitError(null);
+      setIsSubmitting(false);
+      submission.current = null;
 
       try {
-        const publicRoom = await getPublicPartnerRoomById(createClient(), roomId);
-        if (cancelled) return;
+        const [publicRoom, existing] = await Promise.all([
+          getPublicPartnerRoomById(supabase, roomId), getOwnRoomApplication(supabase, roomId),
+        ]);
+        if (!active || request !== generation.current) return;
 
-        if (!publicRoom) {
+        setApplication(existing);
+        setLoadedRoomId(roomId);
+        if (!publicRoom && !existing) {
           setRoomError("This room is no longer open or is unavailable.");
           return;
         }
 
         setRoom(publicRoom);
       } catch (error) {
-        if (!cancelled) {
+        if (active && request === generation.current) {
           setRoomError(
             error instanceof Error
               ? error.message
@@ -69,38 +93,42 @@ export default function JoinRoomPage() {
           );
         }
       } finally {
-        if (!cancelled) setIsLoadingRoom(false);
+        if (active && request === generation.current) setIsLoadingRoom(false);
       }
     };
 
+    // Auth callbacks stay synchronous: do not await Supabase calls under its auth lock.
+    const refresh = () => {
+      ++generation.current;
+      setApplication(null);
+      setLoadedRoomId(null);
+      setIsLoadingRoom(true);
+      setSubmitted(false);
+      setSubmitError(null);
+      setIsSubmitting(false);
+      submission.current = null;
+      queueMicrotask(() => { if (active) void loadRoom(); });
+    };
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      const nextIdentity = session?.user.id ?? null;
+      if (nextIdentity !== identity) {
+        identity = nextIdentity;
+        refresh();
+      }
+    });
+    window.addEventListener("focus", refresh);
     void loadRoom();
 
     return () => {
-      cancelled = true;
+      active = false;
+      activeRoomId.current = null;
+      invalidate();
+      subscription.unsubscribe();
+      window.removeEventListener("focus", refresh);
     };
-  }, [roomId]);
+  }, [roomId, reload]);
 
-  const retryLoadRoom = async () => {
-    setIsLoadingRoom(true);
-    setRoomError(null);
-
-    try {
-      const publicRoom = await getPublicPartnerRoomById(createClient(), roomId);
-      if (!publicRoom) {
-        setRoomError("This room is no longer open or is unavailable.");
-      } else {
-        setRoom(publicRoom);
-      }
-    } catch (error) {
-      setRoomError(
-        error instanceof Error
-          ? error.message
-          : "Unable to verify this room. Please try again.",
-      );
-    } finally {
-      setIsLoadingRoom(false);
-    }
-  };
+  const retryLoadRoom = () => setReload((value) => value + 1);
 
   const isAtCapacity = useMemo(
     () =>
@@ -163,27 +191,62 @@ export default function JoinRoomPage() {
       return;
     }
 
+    if (application || roomError || isLoadingRoom || loadedRoomId !== roomId) return;
     if (!room || !validate() || isSubmitting || !form.department) return;
 
+    const request = generation.current;
+    const submittedRoomId = roomId;
+    if (submission.current !== null) return;
+    submission.current = request;
+    const isCurrent = () => generation.current === request && activeRoomId.current === submittedRoomId;
     setIsSubmitting(true);
     try {
-      await submitRoomApplication(createClient(), {
-        roomId: room.id,
+      const supabase = createClient();
+      let existing;
+      try {
+        existing = await getOwnRoomApplication(supabase, submittedRoomId);
+      } catch (error) {
+        if (isCurrent()) setRoomError("Unable to verify your application history. Please try again.");
+        throw error;
+      }
+      if (!isCurrent()) return;
+      if (existing) { setApplication(existing); return; }
+      await submitRoomApplication(supabase, {
+        roomId: submittedRoomId,
         department: form.department,
         cgpa: Number(form.cgpa),
         completedCredits: Number(form.completedCredits),
         whyJoin: form.whyJoin.trim(),
         contactLink: form.contactLink.trim(),
       });
-      setSubmitted(true);
+      if (isCurrent()) setSubmitted(true);
     } catch (error) {
-      setSubmitError(
-        error instanceof Error
-          ? error.message
-          : "Unable to submit your application. Please try again.",
-      );
+      if (!isCurrent()) return;
+      if (error instanceof Error && error.message === DUPLICATE_ROOM_APPLICATION_MESSAGE) {
+        setIsLoadingRoom(true);
+        setApplication(null);
+        try {
+          const existing = await getOwnRoomApplication(createClient(), submittedRoomId);
+          if (!isCurrent()) return;
+          if (existing) {
+            setApplication(existing);
+            setSubmitError(error.message);
+          } else {
+            setRoomError("You have already applied, but your application status could not be verified. Please try again.");
+          }
+        } catch {
+          if (isCurrent()) setRoomError("You have already applied, but your application status could not be verified. Please try again.");
+        } finally {
+          if (isCurrent()) setIsLoadingRoom(false);
+        }
+      } else {
+        setSubmitError(error instanceof Error ? error.message : "Unable to submit your application. Please try again.");
+      }
     } finally {
-      setIsSubmitting(false);
+      if (isCurrent()) {
+        submission.current = null;
+        setIsSubmitting(false);
+      }
     }
   };
 
@@ -196,7 +259,7 @@ export default function JoinRoomPage() {
           description="Submit your application details. Contact information is required so the host can reach you."
         />
 
-        {isLoadingRoom ? (
+        {isLoadingRoom || loadedRoomId !== roomId && !roomError ? (
           <section className="rounded-2xl border border-[#E0E2E6] bg-white p-6 text-sm text-[#5B6472]" role="status">
             Verifying room availability…
           </section>
@@ -228,7 +291,17 @@ export default function JoinRoomPage() {
           </section>
         ) : null}
 
-        {!isLoadingRoom && room && !isAtCapacity && !submitted ? (
+        {!isLoadingRoom && !roomError && loadedRoomId === roomId && application ? (
+          <section role="status" className="rounded-2xl border p-6">
+            <h2 className={application.status === "accepted" ? "text-green-900" : application.status === "rejected" ? "text-red-900" : "text-amber-900"}>
+              {application.status.charAt(0).toUpperCase() + application.status.slice(1)}
+            </h2>
+            <p>You have already applied to this room. You cannot apply again.</p>
+            <LinkButton href={`/partners/${roomId}`} variant="secondary">Room details</LinkButton>
+          </section>
+        ) : null}
+
+        {!isLoadingRoom && !roomError && loadedRoomId === roomId && !application && room && !isAtCapacity && !submitted ? (
           <form onSubmit={handleSubmit} className="rounded-2xl border border-[#E0E2E6] bg-white p-5">
             <p className="mb-4 text-sm text-[#5B6472]">Your name is taken from your authenticated profile when the application is submitted.</p>
             <div className="grid gap-4 sm:grid-cols-2">

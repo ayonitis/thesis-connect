@@ -1,7 +1,9 @@
 import type { PublicPartnerRoom, RoomApplicationStatus } from "@/lib/data/partner-rooms";
 import { LinkButton } from "@/components/ui/button";
 
-export function PartnerRoomCard({ room, applicationStatus, hosted, canRequest }: { room: PublicPartnerRoom; applicationStatus?: RoomApplicationStatus; hosted?: boolean; canRequest?: boolean }) {
+export function PartnerRoomCard({ room, applicationStatus, hosted, canRequest }: { room: PublicPartnerRoom & { isOpen?: boolean }; applicationStatus?: RoomApplicationStatus; hosted?: boolean; canRequest?: boolean }) {
+  // The public directory view contains open rooms only; respect explicit closed data too.
+  const isOpen = room.isOpen !== false;
   const acceptedParticipants = Math.max(room.memberCount - 1, 0);
   const remaining = Math.max(room.additionalMembersNeeded - acceptedParticipants, 0);
 
@@ -52,7 +54,9 @@ export function PartnerRoomCard({ room, applicationStatus, hosted, canRequest }:
           <span aria-disabled="true" className={applicationStatus === "accepted" ? "rounded px-2 py-1 bg-green-100 text-green-900" : applicationStatus === "rejected" ? "rounded px-2 py-1 bg-red-100 text-red-900" : "rounded px-2 py-1 bg-amber-100 text-amber-900"}>
             {applicationStatus === "accepted" ? "Accepted" : applicationStatus === "rejected" ? "Rejected" : applicationStatus === "withdrawn" ? "Withdrawn" : "Pending"}
           </span>
-        ) : canRequest && remaining > 0 ? <LinkButton href={`/partners/${room.id}/join`} variant="lightBlue">Request to Join</LinkButton> : null}
+        ) : isOpen && remaining <= 0 ? (
+          <span role="status" className="rounded px-2 py-1 bg-[#92400E] text-white">Room Full</span>
+        ) : isOpen && canRequest && remaining > 0 ? <LinkButton href={`/partners/${room.id}/join`} variant="lightBlue">Request to Join</LinkButton> : null}
       </div>
     </article>
   );

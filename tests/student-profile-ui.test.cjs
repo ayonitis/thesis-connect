@@ -103,15 +103,25 @@ test('invalid details cannot reach a database write',async()=>{
   const c=dataClient();await assert.rejects(data.updateCurrentStudentPrivate(c.api,'id',{...details,cgpa:9}));assert.ok(!c.calls.some(call=>['update','insert'].includes(call[0])));
 });
 test('navigation changes on synthetic SDK subscription events and unsubscribes on cleanup',async()=>{
-  let value, effect, listener, unsubscribed=false;
+  let value, initialized=false, effect, listener, unsubscribed=false;
   const nav=load('src/components/auth/auth-navigation.tsx',{
-    react:{useState:initial=>{if(value===undefined)value=initial;return [value,next=>{value=next;}];},useEffect:fn=>{effect=fn;}},
+    react:{useState:initial=>{if(!initialized){value=initial;initialized=true;}return [value,next=>{value=next;}];},useEffect:fn=>{effect=fn;}},
+    'next/link':{__esModule:true,default:()=>null},
     '@/components/ui/button':{LinkButton:()=>null},
     '@/lib/supabase/client':{createClient:()=>({auth:{getUser:async()=>({data:{user:{id:'synthetic'}},error:null}),onAuthStateChange:fn=>{listener=fn;return {data:{subscription:{unsubscribe(){unsubscribed=true;}}}};}}})},
   }).AuthNavigation;
-  assert.equal(nav().props.role,'status');const cleanup=effect();await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(nav().props.href,'/profile');assert.equal(nav().props.variant,'profile');assert.equal(nav().props.className,undefined);listener('SIGNED_OUT',null);assert.equal(nav().props.href,'/sign-in');assert.equal(nav().props.variant,'auth');assert.equal(nav().props.className,undefined);
-  listener('SIGNED_IN',{user:{id:'synthetic'}});assert.equal(nav().props.href,'/profile');cleanup();assert.equal(unsubscribed,true);
+  const render=()=>nav({showAccountLink:true});
+  const account=()=>render().props.children.find(child=>child && child.props.href);
+  const notifications=()=>render().props.children[0];
+  assert.equal(render().props.role,'status');const cleanup=effect();await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(account().props.href,'/profile');assert.equal(account().props.children,'Profile');assert.equal(account().props.variant,'profile');
+  assert.equal(notifications().key,'synthetic');
+  listener('SIGNED_OUT',null);
+  assert.equal(account().props.href,'/sign-in');assert.equal(account().props.children,'Sign In');assert.equal(account().props.variant,'auth');assert.equal(notifications(),null);
+  listener('SIGNED_IN',{user:{id:'synthetic-other'}});
+  assert.equal(account().props.href,'/profile');assert.equal(notifications().key,'synthetic-other');
+  cleanup();assert.equal(unsubscribed,true);
+  listener('SIGNED_OUT',null);assert.equal(account().props.href,'/profile');
 });
 test('five profile inputs are required and the BRAC response is optional',()=>{
   const form=read('src/components/profile/student-profile-form.tsx');
@@ -125,7 +135,7 @@ test('five profile inputs are required and the BRAC response is optional',()=>{
 test('wordmark is not clipped and all three home panels use identical grey',()=>{
   const home=read('src/app/page.tsx');assert.doesNotMatch(home,/typing-track|tone=/);
   assert.match(home,/aria-label="THESIS CONNECT"/);assert.match(home,/whitespace-nowrap/);assert.doesNotMatch(home,/<span className="block">(?:THESIS|CONNECT)/);assert.equal((home.match(/bg-\[#F6F7F9\]/g)||[]).length,2);
-  assert.match(home,/<AuthNavigation \/>/);
+  assert.match(home,/<AuthNavigation showAccountLink \/>/);
 });
 test('primary and light-blue buttons match while sign-in actions explicitly use black auth variant',()=>{
   const buttons=read('src/components/ui/button.tsx');
@@ -180,18 +190,32 @@ test('dedicated Profile variant has the exact requested palette and accessible f
   assert.match(nav,/variant=\{signedIn \? "profile" : "auth"\}/);
   assert.doesNotMatch(nav,/text-black!|variant=\{signedIn \? "secondary"/);
 });
-test('actual homepage header renders authenticated Profile with the dedicated white palette',()=>{
+test('actual homepage header renders authenticated Profile with the dedicated white palette',async()=>{
   const React=require('react');
+  const states=[], effects=[];let cursor=0;
   const Home=load('src/app/page.tsx',{
-    react:{...React,useState:()=>[true,()=>{}],useEffect(){}},
+    react:{...React,useState:initial=>{
+      const slot=cursor++;
+      if(!(slot in states))states[slot]=typeof initial==='function'?initial():initial;
+      return [states[slot],next=>{states[slot]=typeof next==='function'?next(states[slot]):next;}];
+    },useEffect:fn=>{effects.push(fn);}},
     'next/link':{__esModule:true,default:props=>React.createElement('a',props)},
-    '@/lib/supabase/client':{createClient(){throw Error('Network forbidden');}},
+    '@/lib/supabase/client':{createClient:()=>({auth:{
+      getUser:async()=>({data:{user:{id:'synthetic'}},error:null}),
+      onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),
+    }})},
   }).default;
-  const html=require('react-dom/server').renderToStaticMarkup(React.createElement(Home));
+  const render=()=>{cursor=0;return require('react-dom/server').renderToStaticMarkup(React.createElement(Home));};
+  assert.match(render(),/Loading account/);
+  const cleanups=effects.splice(0).map(effect=>effect());
+  await new Promise(resolve=>setImmediate(resolve));
+  const html=render();
   const header=html.match(/<section[^>]*bg-\[#1D1D1D\][^>]*>([\s\S]*?)<\/section>/)[1];
   const profile=header.match(/<a\b[^>]*href="\/profile"[^>]*>Profile<\/a>/)[0];
   for(const token of ['bg-[#FFFFFF]','text-[#000000]','border-[#D1D5DB]','hover:bg-[#F3F4F6]','active:bg-[#E5E7EB]']) assert.ok(profile.includes(token));
   assert.ok(!profile.includes('bg-[#A9D8F7]'));
+  assert.match(header,/Notifications \(0 unread\)/);
+  for(const cleanup of cleanups)if(typeof cleanup==='function')cleanup();
 });
 
 for(const input of ['0','0.00','4','4.00','3.50','.50',' 3.25 ']) {

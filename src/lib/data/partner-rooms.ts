@@ -275,6 +275,24 @@ export async function isOwnPartnerRoom(
   return data !== null;
 }
 
+export const DUPLICATE_ROOM_APPLICATION_MESSAGE =
+  "You have already applied to this room. You cannot apply again.";
+
+export type OwnRoomApplicationStatus = { id: string; status: RoomApplicationStatus };
+
+/** Identity is verified server-side; callers cannot supply an applicant ID. */
+export async function getOwnRoomApplication(
+  supabase: SupabaseClient,
+  roomId: string,
+): Promise<OwnRoomApplicationStatus | null> {
+  const user = await requireBracUser(supabase);
+  const { data, error } = await supabase.from("room_join_applications")
+    .select("id,status").eq("room_id", roomId)
+    .eq("applicant_user_id", user.id).maybeSingle();
+  if (error) throwSafeDataError(error);
+  return data;
+}
+
 /** Returns the UUID of the newly-created room_join_applications record. */
 export async function submitRoomApplication(
   supabase: SupabaseClient,
@@ -291,6 +309,9 @@ export async function submitRoomApplication(
   });
 
   if (error) {
+    if (error.code === "23505" && typeof error.message === "string" && error.message.includes("room_join_applications_room_id_applicant_user_id_key")) {
+      throw new Error(DUPLICATE_ROOM_APPLICATION_MESSAGE);
+    }
     throwSafeDataError(error);
   }
 
