@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Footer } from "@/components/layout/footer";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button, LinkButton } from "@/components/ui/button";
 import {
   decideRoomApplication,
+  removeOwnRoomMember,
   deletePartnerRoom,
   listOwnRoomApplications,
   listHostedRoomDashboards,
@@ -17,6 +18,8 @@ import {
 import { createClient } from "@/lib/supabase/client";
 
 export default function MyRoomsPage() {
+  const removalInFlight = useRef(false);
+  const [removingMemberId, setRemovingMemberId] = useState<string | null>(null);
   const [rooms, setRooms] = useState<HostedRoomDashboard[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -123,7 +126,7 @@ export default function MyRoomsPage() {
     applicationId: string,
     decision: RoomApplicationDecision,
   ) => {
-    if (decidingApplicationId || deletingRoomId) return;
+    if (decidingApplicationId || deletingRoomId || removalInFlight.current) return;
 
     setDecisionError(null);
     setDecisionNotice(null);
@@ -149,8 +152,28 @@ export default function MyRoomsPage() {
     }
   };
 
+  const removeAcceptedMember = async (roomId: string, membershipId: string) => {
+    if (removalInFlight.current || decidingApplicationId || deletingRoomId) return;
+    if (!window.confirm("Remove this participant from the room? Their application history will be kept. Membership counts and remaining capacity will refresh.")) return;
+    removalInFlight.current = true;
+    setRemovingMemberId(membershipId);
+    setRoomActionError(null);
+    setDecisionNotice(null);
+    try {
+      await removeOwnRoomMember(createClient(), roomId, membershipId);
+      setDecisionNotice("Participant removed. Application history was preserved.");
+      setIsLoading(true);
+      await loadDashboard();
+    } catch (error) {
+      setRoomActionError(error instanceof Error ? error.message : "Unable to remove this participant.");
+    } finally {
+      removalInFlight.current = false;
+      setRemovingMemberId(null);
+    }
+  };
+
   const removeRoom = async (roomId: string) => {
-    if (deletingRoomId || decidingApplicationId || !window.confirm(
+    if (deletingRoomId || decidingApplicationId || removalInFlight.current || !window.confirm(
       "Delete this room and remove it from the directory? Its applications and memberships will be permanently deleted. Related records, including application contact details and notifications, may also be permanently deleted. This cannot be undone.",
     )) return;
 
@@ -256,7 +279,7 @@ export default function MyRoomsPage() {
 
                   <div className="mt-4 flex flex-wrap gap-2">
                     <LinkButton href={`/partners/my-rooms/${room.id}/edit`} variant="secondary">Edit Room</LinkButton>
-                    <Button variant="ghost" disabled={Boolean(deletingRoomId) || Boolean(decidingApplicationId)} onClick={() => void removeRoom(room.id)}>
+                    <Button variant="ghost" disabled={Boolean(deletingRoomId) || Boolean(decidingApplicationId) || Boolean(removingMemberId)} onClick={() => void removeRoom(room.id)}>
                       {deletingRoomId === room.id ? "Deleting…" : "Delete Room"}
                     </Button>
                   </div>
@@ -291,8 +314,8 @@ export default function MyRoomsPage() {
                               </div>
                               <p className="mt-3 text-sm text-[#374151]">{application.whyJoin}</p>
                               <div className="mt-4 flex flex-wrap justify-end gap-2">
-                                <Button variant="secondary" onClick={() => void decideApplication(application.id, "rejected")} disabled={Boolean(decidingApplicationId) || Boolean(deletingRoomId)}>{isDeciding ? "Saving…" : "Reject"}</Button>
-                                <Button onClick={() => void decideApplication(application.id, "accepted")} disabled={Boolean(decidingApplicationId) || Boolean(deletingRoomId) || !acceptsMembers}>{isDeciding ? "Saving…" : "Accept"}</Button>
+                                <Button variant="secondary" onClick={() => void decideApplication(application.id, "rejected")} disabled={Boolean(decidingApplicationId) || Boolean(deletingRoomId) || Boolean(removingMemberId)}>{isDeciding ? "Saving…" : "Reject"}</Button>
+                                <Button onClick={() => void decideApplication(application.id, "accepted")} disabled={Boolean(decidingApplicationId) || Boolean(deletingRoomId) || Boolean(removingMemberId) || !acceptsMembers}>{isDeciding ? "Saving…" : "Accept"}</Button>
                               </div>
                               {!acceptsMembers ? <p className="mt-3 text-xs text-[#8A4B00]">Acceptance is unavailable because this room is closed or has no remaining capacity.</p> : null}
                             </article>
@@ -320,6 +343,9 @@ export default function MyRoomsPage() {
                             <span className="font-medium">{member.applicantDisplayName ?? "Accepted member"}</span>
                             {member.contactLink ? <a className="ml-2 text-blue-700 underline" href={member.contactLink} target="_blank" rel="noopener noreferrer">Contact link</a> : null}
                             {member.department ? <span className="text-[#5B6472]"> · {member.department}</span> : null}
+                            <Button type="button" variant="ghost" className="ml-2" disabled={Boolean(removingMemberId) || Boolean(decidingApplicationId) || Boolean(deletingRoomId)} onClick={() => void removeAcceptedMember(room.id, member.id)}>
+                              {removingMemberId === member.id ? "Removing…" : "Remove participant"}
+                            </Button>
                           </li>
                         ))}
                       </ul>

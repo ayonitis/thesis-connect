@@ -68,7 +68,7 @@ function RoomNotifications() {
         </svg>
         {unread > 0 && <span aria-hidden="true" className="absolute -right-1 -top-1 rounded-full bg-red-700 px-1 text-xs text-white">{unread > 9 ? "9+" : unread}</span>}
       </button>
-      {open && <section aria-label="Room notifications" className="absolute right-0 z-50 mt-2 max-h-80 w-64 overflow-auto rounded-xl border bg-white p-3 text-sm text-slate-900 shadow-lg">
+      {open && <section aria-label="Room notifications" className="fixed left-4 right-4 top-20 z-50 mt-2 max-h-[min(20rem,calc(100dvh-6rem))] w-auto overflow-auto rounded-xl border bg-white p-3 text-sm text-slate-900 shadow-lg sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:max-h-80 sm:w-64">
         <h2 className="font-semibold">Notifications</h2>
         {unread > 0 && <button type="button" className="underline" onClick={() => void markRead()}>Mark all as read</button>}
         {error && <p role="status">Notifications are temporarily unavailable.</p>}

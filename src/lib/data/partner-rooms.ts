@@ -590,6 +590,20 @@ export async function listHostedRoomDashboards(
   );
 }
 
+/** Removes only an accepted membership; its application remains as history. */
+export async function removeOwnRoomMember(
+  supabase: SupabaseClient,
+  roomId: string,
+  membershipId: string,
+): Promise<void> {
+  await requireBracUser(supabase);
+  const { error } = await supabase.rpc("remove_own_room_member", {
+    p_room_id: roomId,
+    p_membership_id: membershipId,
+  });
+  if (error) throwSafeDataError(error);
+}
+
 export async function decideRoomApplication(
   supabase: SupabaseClient,
   applicationId: string,
