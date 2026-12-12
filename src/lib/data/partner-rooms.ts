@@ -590,7 +590,7 @@ export async function listHostedRoomDashboards(
   );
 }
 
-/** Removes only an accepted membership; its application remains as history. */
+/** Permanently removes an accepted membership and its corresponding application. */
 export async function removeOwnRoomMember(
   supabase: SupabaseClient,
   roomId: string,

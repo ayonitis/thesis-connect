@@ -154,14 +154,14 @@ export default function MyRoomsPage() {
 
   const removeAcceptedMember = async (roomId: string, membershipId: string) => {
     if (removalInFlight.current || decidingApplicationId || deletingRoomId) return;
-    if (!window.confirm("Remove this participant from the room? Their application history will be kept. Membership counts and remaining capacity will refresh.")) return;
+    if (!window.confirm("Permanently remove this participant and delete their application, its contact details and notifications? This cannot be undone. They may apply to this room again.")) return;
     removalInFlight.current = true;
     setRemovingMemberId(membershipId);
     setRoomActionError(null);
     setDecisionNotice(null);
     try {
       await removeOwnRoomMember(createClient(), roomId, membershipId);
-      setDecisionNotice("Participant removed. Application history was preserved.");
+      setDecisionNotice("Participant and application permanently removed.");
       setIsLoading(true);
       await loadDashboard();
     } catch (error) {
