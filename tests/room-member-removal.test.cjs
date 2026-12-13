@@ -60,10 +60,10 @@ function harness({ confirmed = true, failure = false, student = false, initially
     if (name === "@/lib/supabase/client") return { createClient: () => ({}) };
     if (name === "@/lib/data/partner-rooms") return {
       listOwnRoomApplications: async () => student ? [
-        ...(!removed ? [{ id: "app", roomId: "room", roomTitle: "Target applied room", status: "accepted", department: "CSE", cgpa: 3.5, completedCredits: 90, whyJoin: "Target own application detail", createdAt: "2026-12-01" }] : []),
+        ...[{ id: "app", roomId: "room", roomTitle: "Target applied room", status: removed ? "rejected" : "accepted", department: "CSE", cgpa: 3.5, completedCredits: 90, whyJoin: "Target own application detail", createdAt: "2026-12-01" }],
         { id: "other", roomId: "other-room", roomTitle: "Other applied room", status: "accepted", department: "CSE", cgpa: 3.5, completedCredits: 90, whyJoin: "Unrelated application detail", createdAt: "2026-12-01" },
       ] : [],
-      listHostedRoomDashboards: async () => { dashboardLoads++; return student ? [] : [{ ...fixture, isOpen, ...(removed ? { acceptedMembers: [], decidedApplications: [], memberCount: 1, remainingCapacity: 1 } : {}) }]; },
+      listHostedRoomDashboards: async () => { dashboardLoads++; return student ? [] : [{ ...fixture, isOpen, ...(removed ? { acceptedMembers: [], decidedApplications: fixture.decidedApplications.map(application => ({ ...application, status: "rejected" })), memberCount: 1, remainingCapacity: 1 } : {}) }]; },
       removeOwnRoomMember: async (_c, roomId, membershipId) => { assert.equal(roomId, "room"); assert.equal(membershipId, "member"); removals++; if (failure) throw Error("Removal failed"); removed = true; },
     };
     return { Footer: dummy, PageHeader: dummy, Button: dummy, LinkButton: dummy };
@@ -78,9 +78,9 @@ function harness({ confirmed = true, failure = false, student = false, initially
 test("Cancelled confirmation performs no removal or dashboard refresh", async () => {
   const h = harness({ confirmed: false }); await h.html(); h.click(); await h.html(); assert.equal(h.removals, 0); assert.equal(h.confirms, 1); assert.equal(h.dashboardLoads, 1);
 });
-test("Confirmed removal refreshes capacity and removes both active member and application decision", async () => {
-  const h = harness(); const before = await h.html(); assert.ok(before.includes("Remove participant")); h.click(); const after = await h.html();
-  assert.equal(h.removals, 1); assert.equal(h.dashboardLoads, 2); assert.ok(!after.includes("Remove participant")); assert.ok(!after.includes("Target accepted application detail")); assert.ok(after.includes("Remaining capacity:</span> 1"));
+test("Previously accepted removal frees capacity and retains a rejected decision", async () => {
+  const h = harness(); const before = await h.html(); assert.ok(before.includes("Remove participant")); assert.ok(before.includes("Room Full")); assert.ok(!before.includes("Additional members needed:")); assert.ok(!before.includes("Remaining capacity:")); h.click(); const after = await h.html();
+  assert.ok(!after.includes("Room Full")); assert.ok(after.includes("Additional members needed:")); assert.equal(h.removals, 1); assert.equal(h.dashboardLoads, 2); assert.ok(!after.includes("Remove participant")); assert.ok(after.includes("Target accepted application detail")); assert.ok(after.includes("Rejected")); assert.ok(after.includes("Remaining capacity:</span> 1"));
 });
 test("Failed removal keeps accepted member and shows error", async () => {
   const h = harness({ failure: true }); await h.html(); h.click(); const html = await h.html(); assert.ok(html.includes("Removal failed")); assert.ok(html.includes("Remove participant")); assert.ok(html.includes("Target accepted application detail")); assert.equal(h.dashboardLoads, 1);
@@ -88,50 +88,78 @@ test("Failed removal keeps accepted member and shows error", async () => {
 test("Rapid repeated removal clicks invoke one confirmation and one RPC", async () => {
   const h = harness(); await h.html(); h.click(); h.click(); await h.html(); assert.equal(h.removals, 1); assert.equal(h.confirms, 1);
 });
-const sql = fs.readFileSync(path.join(root, "supabase/migrations/20261213120000_remove_member_and_application.sql"), "utf8").replace(/--[^\n]*/g, "");
+const sql = fs.readFileSync(path.join(root, "supabase/migrations/20261213130000_reject_removed_room_participant.sql"), "utf8").replace(/--[^\n]*/g, "");
 test("Replacement SQL requires actual owner and BRAC eligibility before scoped deletion", () => {
   assert.match(sql, /v_user IS NULL OR public\.current_user_is_brac_eligible\(\) IS DISTINCT FROM true/);
   assert.match(sql, /WHERE id = p_room_id AND host_user_id = v_user\s+FOR UPDATE/);
   assert.match(sql, /membership\.id = p_membership_id[\s\S]*membership\.room_id = p_room_id[\s\S]*membership\.membership_role = 'member'/);
   assert.match(sql, /application\.room_id = membership\.room_id[\s\S]*application\.applicant_user_id = membership\.user_id[\s\S]*application\.status = 'accepted'/);
-  assert.doesNotMatch(sql, /is_admin|OR.*host_user_id|UPDATE public\.|DELETE FROM public\.(?!room_memberships|room_join_applications)|ALTER TABLE|CREATE POLICY/i);
+  assert.doesNotMatch(sql, /is_admin|OR.*host_user_id|DELETE FROM public\.(?!room_memberships)|CREATE POLICY/i);
   assert.match(sql, /membership\.user_id <> v_user/);
-  assert.equal((sql.match(/FOR UPDATE/g) || []).length, 1);
+  assert.equal((sql.match(/FOR UPDATE/g) || []).length, 2);
 });
 test("Draft function grants authenticated-only execute with trusted owner and search path", () => {
   assert.match(sql, /SET search_path = pg_catalog, pg_temp/); assert.match(sql, /OWNER TO postgres/);
   assert.match(sql, /FROM PUBLIC, anon, authenticated, service_role/); assert.match(sql, /GRANT EXECUTE[\s\S]*TO authenticated/);
 });
 
-test("Student refresh drops deleted application while preserving another room's application", async () => {
+test("Student refresh shows retained Rejected application and preserves another room's application", async () => {
   const before = await harness({ student: true }).html();
   assert.ok(before.includes("Target applied room")); assert.ok(before.includes("Other applied room"));
   const after = await harness({ student: true, initiallyRemoved: true }).html();
-  assert.ok(!after.includes("Target applied room")); assert.ok(!after.includes("Target own application detail")); assert.ok(after.includes("Other applied room"));
+  assert.ok(after.includes("Target applied room")); assert.ok(after.includes("Target own application detail")); assert.ok(after.includes("rejected")); assert.ok(after.includes("Other applied room"));
 });
 test("A deliberately closed room stays closed after member and application removal", async () => {
   const h = harness({ isOpen: false }); assert.ok((await h.html()).includes("Closed")); h.click();
   const html = await h.html(); assert.ok(html.includes("Closed")); assert.ok(html.includes("Remaining capacity:</span> 1"));
 });
-test("SQL binds the application to the actual deleted membership and orders both deletes", () => {
+test("SQL binds the retained application to the deleted membership, then notifies its applicant", () => {
   assert.match(sql, /CREATE OR REPLACE FUNCTION public\.remove_own_room_member\(p_room_id uuid, p_membership_id uuid\)/);
   assert.match(sql, /RETURNING membership\.application_id, membership\.user_id\s+INTO v_application_id, v_applicant_user_id/);
-  const first = sql.indexOf("DELETE FROM public.room_memberships");
-  const second = sql.indexOf("DELETE FROM public.room_join_applications");
-  assert.ok(first >= 0 && second > first);
-  assert.match(sql.slice(first, second), /IF NOT FOUND THEN\s+RAISE EXCEPTION/);
-  assert.match(sql.slice(second), /application\.id = v_application_id[\s\S]*application\.room_id = p_room_id[\s\S]*application\.applicant_user_id = v_applicant_user_id[\s\S]*application\.status = 'accepted';\s+IF NOT FOUND THEN\s+RAISE EXCEPTION/);
+  const deletion = sql.indexOf("DELETE FROM public.room_memberships");
+  const update = sql.indexOf("UPDATE public.room_join_applications");
+  const notification = sql.indexOf("INSERT INTO public.room_notifications");
+  assert.ok(deletion > 0 && update > deletion && notification > update);
+  assert.match(sql.slice(deletion, update), /IF NOT FOUND THEN\s+RAISE EXCEPTION/);
+  assert.match(sql.slice(update, notification), /SET status = 'rejected',\s+decided_by = v_user,\s+decided_at = now\(\)/);
+  assert.match(sql.slice(update, notification), /application\.id = v_application_id[\s\S]*application\.room_id = p_room_id[\s\S]*application\.applicant_user_id = v_applicant_user_id[\s\S]*application\.status = 'accepted';\s+IF NOT FOUND THEN\s+RAISE EXCEPTION/);
+  assert.match(sql.slice(notification), /\(recipient_id, application_id, room_id, event\)\s+VALUES \(v_applicant_user_id, v_application_id, p_room_id, 'removed'\)/);
 });
-test("SQL propagates either deletion failure instead of committing partial removal", () => {
+test("Failure propagation preserves atomic membership, application and notification operation", () => {
   assert.match(sql, /^\s*BEGIN;/); assert.match(sql, /COMMIT;\s*$/);
-  assert.equal((sql.match(/DELETE FROM public\./g) || []).length, 2);
-  assert.doesNotMatch(sql, /EXCEPTION\s+WHEN|COMMIT[\s\S]*DELETE FROM|ROLLBACK TO|ON CONFLICT/i);
+  assert.equal((sql.match(/DELETE FROM public\./g) || []).length, 1);
+  assert.doesNotMatch(sql, /EXCEPTION\s+WHEN|ON CONFLICT|UPDATE public\.partner_rooms|DELETE FROM public\.(room_join_applications|room_notifications|room_application_private_details)/i);
 });
-test("Dependency definitions scope CASCADE contacts and notifications to application IDs", () => {
-  const schema = fs.readFileSync(path.join(root, "supabase/migrations/20261028190000_phase_2b_schema.sql"), "utf8");
-  const notifications = fs.readFileSync(path.join(root, "supabase/migrations/20261114120000_room_notifications.sql"), "utf8");
-  assert.match(schema, /application_id uuid primary key references public\.room_join_applications\(id\) on delete cascade/);
-  assert.match(schema, /application_id uuid unique references public\.room_join_applications\(id\) on delete restrict/);
-  assert.match(notifications, /application_id uuid NOT NULL\s+REFERENCES public\.room_join_applications\(id\) ON DELETE CASCADE/);
-  assert.doesNotMatch(sql, /DELETE FROM public\.(room_notifications|room_application_private_details)/);
+test("Removed event extends existing notification allowlist without table grants, policy changes or trigger replacement", () => {
+  assert.match(sql, /CHECK \(event IN \('pending', 'accepted', 'rejected', 'removed'\)\)/);
+  assert.doesNotMatch(sql, /CREATE TABLE|CREATE POLICY|ALTER POLICY|CREATE (?:OR REPLACE )?TRIGGER|GRANT .* ON (?:TABLE )?public\.room_notifications|DROP TABLE/i);
+  const original = fs.readFileSync(path.join(root, "supabase/migrations/20261114120000_room_notifications.sql"), "utf8");
+  assert.match(original, /UNIQUE \(application_id, event\)/);
+  assert.match(original, /OLD.status = 'pending'/);
+  assert.match(original, /AFTER INSERT OR UPDATE OF status/);
+});
+test("Repeated RPC removal cannot reach notification after missing membership", () => {
+  const deletion = sql.indexOf("DELETE FROM public.room_memberships");
+  const notify = sql.indexOf("INSERT INTO public.room_notifications");
+  assert.match(sql.slice(deletion, notify), /IF NOT FOUND THEN\s+RAISE EXCEPTION 'room member is unavailable'/);
+  assert.equal((sql.match(/INSERT INTO public\.room_notifications/g) || []).length, 1);
+});
+
+
+test("Removal locks the exact revalidated application before its owner room and membership deletion", () => {
+  const discovery = sql.indexOf("SELECT membership.application_id, membership.user_id");
+  const applicationLock = sql.indexOf("FOR UPDATE OF application;");
+  const roomRead = sql.indexOf("PERFORM 1 FROM public.partner_rooms");
+  const roomLock = sql.indexOf("FOR UPDATE;", roomRead);
+  const deletion = sql.indexOf("DELETE FROM public.room_memberships");
+  assert.ok(discovery >= 0 && discovery < applicationLock && applicationLock < roomRead && roomRead < roomLock && roomLock < deletion);
+  const lockedLookup = sql.slice(discovery, applicationLock);
+  for (const condition of ["application.id = v_application_id", "application.room_id = p_room_id", "application.applicant_user_id = v_applicant_user_id", "application.status = 'accepted'", "membership.id = p_membership_id", "membership.room_id = application.room_id", "membership.user_id = application.applicant_user_id", "membership.user_id <> v_user", "membership.membership_role = 'member'"]) {
+    assert.ok(lockedLookup.includes(condition), condition);
+  }
+  assert.match(sql.slice(applicationLock, roomRead), /IF NOT FOUND THEN\s+RAISE EXCEPTION/);
+  assert.match(sql.slice(roomLock, deletion), /IF NOT FOUND THEN\s+RAISE EXCEPTION 'not authorized'/);
+  const deletedMembership = sql.slice(deletion, sql.indexOf("UPDATE public.room_join_applications"));
+  assert.ok(deletedMembership.includes("membership.application_id = v_application_id"));
+  assert.ok(deletedMembership.includes("membership.user_id = v_applicant_user_id"));
 });

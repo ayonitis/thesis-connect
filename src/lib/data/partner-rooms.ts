@@ -590,7 +590,7 @@ export async function listHostedRoomDashboards(
   );
 }
 
-/** Permanently removes an accepted membership and its corresponding application. */
+/** Removes an accepted membership, rejects its retained application and notifies the participant. */
 export async function removeOwnRoomMember(
   supabase: SupabaseClient,
   roomId: string,

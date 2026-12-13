@@ -83,7 +83,7 @@ function pageHarness(file, options = {}) {
     if (name === "next/navigation") return { useParams: () => ({ roomId }) };
     if (name === "@/lib/data/partner-rooms") return {
       DUPLICATE_ROOM_APPLICATION_MESSAGE: data.DUPLICATE_ROOM_APPLICATION_MESSAGE,
-      getPublicPartnerRoomById: async (_c, id) => ({ ...room, id }), isOwnPartnerRoom: async () => options.host ?? false,
+      getPublicPartnerRoomById: async (_c, id) => ({ ...room, ...options.room, id }), isOwnPartnerRoom: async () => options.host ?? false,
       getOwnRoomApplication: async (_c, id) => {
         reads++;
         if (options.lookup) return options.lookup({ roomId: id, identity, reads });
@@ -222,7 +222,7 @@ for (const memberCount of [3, 4]) test("Directory full badge is non-interactive 
   const html = renderToStaticMarkup(React.createElement(card, { room: { ...room, memberCount }, canRequest: true }));
   assert.match(html, /<span role="status"[^>]*>Room Full<\/span>/);
   assert.ok(!html.includes("Request to Join"));
-  assert.ok(html.includes("Additional Members Remaining: 0"));
+  assert.ok(!html.includes("Additional Members Remaining:"));
 });
 for (const status of ["pending", "rejected", "withdrawn"]) test(status + " applications do not consume accepted-member capacity", () => {
   const html = renderToStaticMarkup(React.createElement(card, { room, applicationStatus: status, canRequest: true }));
@@ -230,14 +230,14 @@ for (const status of ["pending", "rejected", "withdrawn"]) test(status + " appli
   assert.ok(html.includes("Additional Members Remaining: 2"));
   assert.ok(!html.includes("Room Full"));
 });
-for (const status of ["pending", "accepted", "rejected", "withdrawn"]) test(status + " takes priority over a full room", () => {
+for (const status of ["pending", "accepted", "rejected", "withdrawn"]) test(status + " remains visible alongside full capacity", () => {
   const html = renderToStaticMarkup(React.createElement(card, { room: { ...room, memberCount: 3 }, applicationStatus: status, canRequest: true }));
   assert.ok(html.includes(status[0].toUpperCase() + status.slice(1)));
-  assert.ok(!html.includes("Room Full")); assert.ok(!html.includes("Request to Join"));
+  assert.ok(html.includes("Room Full")); assert.ok(!html.includes("Request to Join"));
 });
 test("Owner keeps Your Room even when full", () => {
   const html = renderToStaticMarkup(React.createElement(card, { room: { ...room, memberCount: 3 }, hosted: true, canRequest: true }));
-  assert.ok(html.includes("Your Room")); assert.ok(!html.includes("Room Full")); assert.ok(!html.includes("Request to Join"));
+  assert.ok(html.includes("Your Room")); assert.ok(html.includes("Room Full")); assert.ok(!html.includes("Request to Join"));
 });
 for (const memberCount of [1, 3]) test("Explicitly closed room is not labelled full or offered a request: " + memberCount, () => {
   const html = renderToStaticMarkup(React.createElement(card, { room: { ...room, memberCount, isOpen: false }, canRequest: true }));
@@ -259,4 +259,27 @@ test("Non-BRAC accounts cannot read application history or submit through data h
     c.rpc = async () => { throw Error("Unauthorized RPC access"); };
     await assert.rejects(fn(c, fn === data.getOwnRoomApplication ? "room" : { roomId: "room" }), error => error.code === "EMAIL_INELIGIBLE");
   }
+});
+
+
+test("Room details hides zero capacity while retaining memberships and application status", async () => {
+  const h = pageHarness("src/app/partners/[roomId]/page.tsx", { room: { memberCount: 3 }, status: "accepted" });
+  const html = await h.html();
+  assert.ok(html.includes("Room Full"));
+  assert.ok(!html.includes("Available additional places:"));
+  assert.ok(html.includes("Accepted"));
+  assert.ok(!html.includes("Request to Join"));
+  h.unmount();
+});
+
+
+test("Acceptance retains server-side member-only capacity check before membership creation", () => {
+  const migration = fs.readFileSync(path.join(root, "supabase/migrations/20261105120000_brac_email_eligibility.sql"), "utf8");
+  const start = migration.indexOf("CREATE OR REPLACE FUNCTION public.decide_room_application");
+  const body = migration.slice(start, migration.indexOf("$$;", start));
+  assert.ok(start >= 0);
+  assert.match(body, /membership_role = 'member'/);
+  const capacity = body.indexOf("IF v_members >= v_room.additional_members_needed");
+  assert.ok(capacity > 0 && capacity < body.indexOf("INSERT INTO public.room_memberships"));
+  assert.ok(body.includes("RAISE EXCEPTION 'room has no remaining capacity'"));
 });

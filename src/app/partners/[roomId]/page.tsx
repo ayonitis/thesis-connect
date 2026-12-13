@@ -191,7 +191,9 @@ export default function PartnerRoomDetailsPage() {
 
             <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
               <div className="text-sm text-[#415063]">
-                <p className="font-semibold">Available additional places: {availableAdditionalPlaces}</p>
+                {availableAdditionalPlaces > 0 ? <p className="font-semibold">Available additional places: {availableAdditionalPlaces}</p> : (
+                  <span role="status" className="rounded px-2 py-1 bg-[#92400E] text-white">Room Full</span>
+                )}
                 <p className="mt-1 text-xs text-[#5B6472]">{room.memberCount} current memberships, including the host.</p>
               </div>
               {ownedRoomId === room.id ? (
@@ -209,11 +211,7 @@ export default function PartnerRoomDetailsPage() {
                 <LinkButton href={`/partners/${room.id}/join`} variant="primary">
                   Request to Join
                 </LinkButton>
-              ) : (
-                <p className="rounded-xl border border-[#F1D7A7] bg-[#FFF9EC] px-4 py-2 text-sm font-medium text-[#7A4C00]">
-                  This room is full
-                </p>
-              )}
+              ) : null}
             </div>
 
             <p className="mt-4 text-xs text-[#6B7280]">Applicant contact details and membership identities are not displayed publicly.</p>

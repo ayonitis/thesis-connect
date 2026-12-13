@@ -48,14 +48,14 @@ export function PartnerRoomCard({ room, applicationStatus, hosted, canRequest }:
         </LinkButton>
         <div className="text-xs text-[#485362]">
           <p>Accepted Participants: {acceptedParticipants}</p>
-          <p>Additional Members Remaining: {remaining}</p>
+          {remaining > 0 ? <p>Additional Members Remaining: {remaining}</p> : (
+            <span role="status" className="rounded px-2 py-1 bg-[#92400E] text-white">{isOpen ? "Room Full" : "Closed"}</span>
+          )}
         </div>
         {hosted ? <span>Your Room</span> : applicationStatus ? (
           <span aria-disabled="true" className={applicationStatus === "accepted" ? "rounded px-2 py-1 bg-green-100 text-green-900" : applicationStatus === "rejected" ? "rounded px-2 py-1 bg-red-100 text-red-900" : "rounded px-2 py-1 bg-amber-100 text-amber-900"}>
             {applicationStatus === "accepted" ? "Accepted" : applicationStatus === "rejected" ? "Rejected" : applicationStatus === "withdrawn" ? "Withdrawn" : "Pending"}
           </span>
-        ) : isOpen && remaining <= 0 ? (
-          <span role="status" className="rounded px-2 py-1 bg-[#92400E] text-white">Room Full</span>
         ) : isOpen && canRequest && remaining > 0 ? <LinkButton href={`/partners/${room.id}/join`} variant="lightBlue">Request to Join</LinkButton> : null}
       </div>
     </article>

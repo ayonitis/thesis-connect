@@ -9,7 +9,7 @@ import Link from "next/link";
 type RoomNotification = {
   id: string;
   room_id: string;
-  event: "pending" | "accepted" | "rejected";
+  event: "pending" | "accepted" | "rejected" | "removed";
   created_at: string;
   read_at: string | null;
 };
@@ -77,9 +77,9 @@ function RoomNotifications() {
           {items.map((item) => (
             <li key={item.id} className={item.read_at ? "p-2" : "rounded bg-blue-50 p-2"}>
               <Link className="block font-semibold underline" href={`/partners/${item.room_id}`} onClick={() => setOpen(false)}>
-                {item.event === "pending" ? "New room application" : item.event === "accepted" ? "Application accepted" : "Application rejected"}
+                {item.event === "pending" ? "New room application" : item.event === "accepted" ? "Application accepted" : item.event === "removed" ? "Removed from room" : "Application rejected"}
               </Link>
-              <p>{item.event === "pending" ? "A student requested to join your room." : "The host made a decision on your request."}</p>
+              <p>{item.event === "pending" ? "A student requested to join your room." : item.event === "removed" ? "The host removed you from this room. Your previous acceptance has been revoked and your application is now Rejected." : "The host made a decision on your request."}</p>
               <time dateTime={item.created_at}>{new Date(item.created_at).toLocaleString()}</time>
               {!item.read_at && <button type="button" className="block underline" onClick={() => void markRead(item.id)}>Mark as read</button>}
             </li>

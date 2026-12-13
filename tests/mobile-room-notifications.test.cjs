@@ -72,3 +72,11 @@ test("Unread count, read controls and relevant room link remain in the opened pa
   link.props.onClick();
   assert.equal(nodes(harness.render()).filter(node => node.type === "section").length, 0);
 });
+
+test("Revoked acceptance notification explains removal and links to its existing room", () => {
+  const harness = notifications({ items: [{ id: "removal", room_id: "room", event: "removed", created_at: "2026-12-13T12:00:00Z", read_at: null }], unread: 1 });
+  const panel = openPanel(harness); const all = nodes(panel);
+  assert.ok(all.some(node => node.props.children === "Removed from room" && node.props.href === "/partners/room"));
+  assert.ok(all.some(node => typeof node.props.children === "string" && node.props.children.includes("previous acceptance has been revoked")));
+  assert.ok(all.some(node => node.props.children === "Mark as read"));
+});

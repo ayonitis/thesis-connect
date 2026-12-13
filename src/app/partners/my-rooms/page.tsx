@@ -154,14 +154,14 @@ export default function MyRoomsPage() {
 
   const removeAcceptedMember = async (roomId: string, membershipId: string) => {
     if (removalInFlight.current || decidingApplicationId || deletingRoomId) return;
-    if (!window.confirm("Permanently remove this participant and delete their application, its contact details and notifications? This cannot be undone. They may apply to this room again.")) return;
+    if (!window.confirm("Remove this participant and revoke their acceptance? Their application will be marked Rejected, their history will be kept, and they will be notified.")) return;
     removalInFlight.current = true;
     setRemovingMemberId(membershipId);
     setRoomActionError(null);
     setDecisionNotice(null);
     try {
       await removeOwnRoomMember(createClient(), roomId, membershipId);
-      setDecisionNotice("Participant and application permanently removed.");
+      setDecisionNotice("Participant removed. Their application is now Rejected and they have been notified.");
       setIsLoading(true);
       await loadDashboard();
     } catch (error) {
@@ -286,8 +286,12 @@ export default function MyRoomsPage() {
 
                   <div className="mt-4 grid gap-3 text-sm text-[#4B5563] sm:grid-cols-3">
                     <p><span className="font-medium text-[#1F2937]">Members:</span> {room.memberCount}</p>
+                    {room.remainingCapacity <= 0 ? (
+                      <span role="status" className="w-fit rounded px-2 py-1 bg-[#92400E] text-white">{room.isOpen ? "Room Full" : "Closed"}</span>
+                    ) : <>
                     <p><span className="font-medium text-[#1F2937]">Additional members needed:</span> {room.additionalMembersNeeded}</p>
                     <p><span className="font-medium text-[#1F2937]">Remaining capacity:</span> {room.remainingCapacity}</p>
+                    </>}
                   </div>
                   <p className="mt-2 text-sm text-[#4B5563]">
                     Looking for {room.expectedDepartment} students with CGPA {room.expectedCgpaMin.toFixed(2)}–{room.expectedCgpaMax.toFixed(2)} and at least {room.minCompletedCredits} completed credits.
