@@ -62,7 +62,7 @@ export default function FacultyProfilePage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#FFFFFF]">
+      <div data-navigation-pending className="min-h-screen bg-[#FFFFFF]">
         <main className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 lg:px-8">
           <PageHeader fallbackHref="/faculty" title="Faculty Profile" />
           <p className="text-sm text-[#5B6472]">

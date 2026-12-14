@@ -3,9 +3,9 @@
 import { BRAC_ACCESS_MESSAGE, BRAC_EMAIL_MESSAGE, validateBracEmail } from "@/lib/auth/email-policy";
 import { requireBracUser, clearRejectedBracSession, BracEligibilityError } from "@/lib/auth/require-brac-user";
 import { authErrorMessage } from "@/lib/auth/auth-feedback";
-import Link from "next/link";
+import Link from "@/components/navigation/navigation-link";
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/use-navigation-router";
 import { Footer } from "@/components/layout/footer";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button, LinkButton } from "@/components/ui/button";

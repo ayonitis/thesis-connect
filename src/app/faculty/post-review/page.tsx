@@ -2,7 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/use-navigation-router";
 import { Footer } from "@/components/layout/footer";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button, LinkButton } from "@/components/ui/button";
@@ -132,7 +132,7 @@ export default function FacultyPostReviewHubPage() {
           </p>
 
           {loading ? (
-            <p className="mt-4 text-sm text-[#64748B]">
+            <p data-navigation-pending className="mt-4 text-sm text-[#64748B]">
               Loading faculty directory...
             </p>
           ) : loadError ? (

@@ -126,7 +126,7 @@ export default function PartnerRoomDetailsPage() {
         />
 
         {isLoading || loadedRoomId !== roomId && !loadError ? (
-          <section className="rounded-2xl border border-[#E0E2E6] bg-white p-10 text-center">
+          <section data-navigation-pending className="rounded-2xl border border-[#E0E2E6] bg-white p-10 text-center">
             <p className="text-sm text-[#5B6472]">Loading room details...</p>
           </section>
         ) : loadError ? (

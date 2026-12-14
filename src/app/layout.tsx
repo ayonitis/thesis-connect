@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import type { ReactNode } from "react";
 import "./globals.css";
+import { NavigationLoading } from "@/components/navigation/navigation-loading";
 
 const inter = localFont({
   src: [
@@ -47,7 +48,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <body className={`${inter.variable} ${sourceSerif.variable} bg-[#FFFFFF] text-[#191C21] antialiased`}>
-        <div className="tc-app-background">{children}</div>
+        <NavigationLoading><div className="tc-app-background">{children}</div></NavigationLoading>
       </body>
     </html>
   );

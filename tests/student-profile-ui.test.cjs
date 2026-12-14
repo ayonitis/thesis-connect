@@ -14,7 +14,8 @@ function load(file, overrides = {}, cache = new Map(), runtime = {}) {
     module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX,
   } }).outputText;
   const resolve = name => {
-    if (Object.hasOwn(overrides, name)) return overrides[name];
+    const boundary = name === '@/lib/use-navigation-router' ? 'next/navigation' : name === '@/components/navigation/navigation-link' ? 'next/link' : name;
+    if (Object.hasOwn(overrides, boundary)) return overrides[boundary];
     if (name === 'react/jsx-runtime') return require(name);
     if (name.startsWith('@/') || name.startsWith('.')) {
       const base = name.startsWith('@/') ? 'src/'+name.slice(2) : path.posix.join(path.posix.dirname(file), name);

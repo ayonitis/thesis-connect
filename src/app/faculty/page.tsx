@@ -139,7 +139,7 @@ export default function FacultyDirectoryPage() {
         </section>
 
         {loading ? (
-          <section className="mt-6 rounded-2xl border border-[#E0E2E6] bg-white p-10 text-center">
+          <section data-navigation-pending className="mt-6 rounded-2xl border border-[#E0E2E6] bg-white p-10 text-center">
             <p className="text-sm text-[#5B6472]">
               Loading faculty directory...
             </p>

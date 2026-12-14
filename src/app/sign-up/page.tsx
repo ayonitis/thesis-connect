@@ -4,7 +4,7 @@ import { BRAC_EMAIL_MESSAGE, validateBracEmail } from "@/lib/auth/email-policy";
 
 import { authErrorMessage, validateRegistrationPassword } from "@/lib/auth/auth-feedback";
 import { clearRejectedBracSession } from "@/lib/auth/require-brac-user";
-import Link from "next/link";
+import Link from "@/components/navigation/navigation-link";
 import { useState } from "react";
 import { Footer } from "@/components/layout/footer";
 import { PageHeader } from "@/components/layout/page-header";

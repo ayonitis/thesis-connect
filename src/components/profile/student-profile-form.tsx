@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/use-navigation-router";
 import { Footer } from "@/components/layout/footer";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
@@ -106,7 +106,7 @@ export function StudentProfileForm({ onboarding = false }: { onboarding?: boolea
       <PageHeader fallbackHref="/" title={onboarding ? "Set up your student profile" : "Your profile"}
         description={onboarding ? "Tell us a little about yourself before getting started." : "View and update your student information."} />
       <section className="rounded-2xl border border-[#E0E2E6] bg-white p-5 sm:p-6">
-        {loading ? <p role="status" className="text-sm text-[#4B5563]">Loading your profile…</p> : null}
+        {loading ? <p data-navigation-pending role="status" className="text-sm text-[#4B5563]">Loading your profile…</p> : null}
         {error ? <p role="alert" className="mb-4 text-sm text-[#B42318]">{error}</p> : null}
         {loaded ? <form onSubmit={save} className="space-y-4">
           <fieldset disabled={saving} className="space-y-4 disabled:opacity-70">

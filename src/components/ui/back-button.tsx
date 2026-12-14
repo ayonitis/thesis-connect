@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/use-navigation-router";
 
 type BackButtonProps = {
   fallbackHref: string;

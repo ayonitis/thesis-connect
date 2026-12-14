@@ -3,7 +3,7 @@
 import { authErrorMessage, validateRegistrationPassword } from "@/lib/auth/auth-feedback";
 import type { FormEvent } from "react";
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/navigation/navigation-link";
 import { Footer } from "@/components/layout/footer";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";

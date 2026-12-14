@@ -185,7 +185,7 @@ export default function PartnerDirectoryPage() {
 
         <section className="mt-6 space-y-4">
           {isLoading ? (
-            <div className="rounded-2xl border border-[#E0E2E6] bg-white p-10 text-center">
+            <div data-navigation-pending className="rounded-2xl border border-[#E0E2E6] bg-white p-10 text-center">
               <p className="text-sm text-[#5B6472]">Loading partner rooms...</p>
             </div>
           ) : loadError ? (

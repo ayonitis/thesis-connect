@@ -133,7 +133,7 @@ function FacultyReviewForm({ slug }: { slug: string }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-white">
+      <div data-navigation-pending className="min-h-screen bg-white">
         <main className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6 lg:px-8">
           <PageHeader fallbackHref="/faculty" title="Post a Review" />
           <p className="mt-6 text-sm text-[#64748B]">

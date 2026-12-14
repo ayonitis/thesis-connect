@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { LinkButton } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
 
-import Link from "next/link";
+import Link from "@/components/navigation/navigation-link";
 
 type RoomNotification = {
   id: string;

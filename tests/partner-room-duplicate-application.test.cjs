@@ -80,7 +80,7 @@ function pageHarness(file, options = {}) {
   const component = compile(file, name => {
     if (name === "react") return hooks;
     if (name === "react/jsx-runtime") return require(name);
-    if (name === "next/navigation") return { useParams: () => ({ roomId }) };
+    if ((name === "next/navigation" || name === "@/lib/use-navigation-router")) return { useParams: () => ({ roomId }) };
     if (name === "@/lib/data/partner-rooms") return {
       DUPLICATE_ROOM_APPLICATION_MESSAGE: data.DUPLICATE_ROOM_APPLICATION_MESSAGE,
       getPublicPartnerRoomById: async (_c, id) => ({ ...room, ...options.room, id }), isOwnPartnerRoom: async () => options.host ?? false,

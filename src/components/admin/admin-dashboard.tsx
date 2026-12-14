@@ -144,7 +144,7 @@ export function AdminDashboardView({ initialSection = "overview" }: { initialSec
             <p>{error}</p>
             <Button className="mt-3" variant="secondary" disabled={busy} onClick={() => void run()}>Reload</Button>
           </section>
-        ) : !dashboard ? <p role="status">Loading administration…</p> : (
+        ) : !dashboard ? <p data-navigation-pending role="status">Loading administration…</p> : (
           <section className="space-y-4 rounded-2xl border border-[#E0E2E6] p-5" aria-busy={busy}>
             <h2 className="text-xl font-semibold">{sections[section]}</h2>
 

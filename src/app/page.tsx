@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/navigation/navigation-link";
 import type { ReactNode } from "react";
 import { Footer } from "@/components/layout/footer";
 import { AuthNavigation } from "@/components/auth/auth-navigation";

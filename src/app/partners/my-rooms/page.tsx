@@ -241,7 +241,7 @@ export default function MyRoomsPage() {
         ) : null}
 
         {isLoading ? (
-          <section className="rounded-2xl border border-[#E0E2E6] bg-white p-6 text-sm text-[#5B6472]" role="status">
+          <section data-navigation-pending className="rounded-2xl border border-[#E0E2E6] bg-white p-6 text-sm text-[#5B6472]" role="status">
             Loading your hosted rooms…
           </section>
         ) : null}
@@ -379,7 +379,7 @@ export default function MyRoomsPage() {
           ) : null}
 
           {isLoadingApplications ? (
-            <p className="mt-4 text-sm text-[#5B6472]" role="status">Loading your applications…</p>
+            <p data-navigation-pending className="mt-4 text-sm text-[#5B6472]" role="status">Loading your applications…</p>
           ) : applicationsError ? (
             <div className="mt-4 rounded-xl border border-[#F2C5C2] bg-[#FFF4F3] p-4 text-sm text-[#B42318]" role="alert">
               <p>{applicationsError}</p>

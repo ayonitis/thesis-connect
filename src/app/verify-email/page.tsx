@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { BRAC_EMAIL_MESSAGE, validateBracEmail } from "@/lib/auth/email-policy";
 import { authErrorMessage } from "@/lib/auth/auth-feedback";
-import Link from "next/link";
+import Link from "@/components/navigation/navigation-link";
 import { Footer } from "@/components/layout/footer";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";

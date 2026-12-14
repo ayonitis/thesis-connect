@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/navigation/navigation-link";
 import { InformationPage } from "@/components/layout/information-page";
 import { FACULTY_REVIEW_RATINGS } from "@/lib/faculty-review-ratings";
 

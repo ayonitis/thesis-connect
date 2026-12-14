@@ -17,7 +17,7 @@ function notifications({items = [], unread = 0} = {}) {
       useState() { const slot = cursor++; return [states[slot], next => {states[slot] = next;}]; }, useEffect() {},
     };
     if (name === "react/jsx-runtime") return require(name);
-    if (name === "next/link") return {__esModule: true, default: "a"};
+    if ((name === "next/link" || name === "@/components/navigation/navigation-link")) return {__esModule: true, default: "a"};
     if (name === "@/components/ui/button") return {LinkButton: "a"};
     if (name === "@/lib/supabase/client") return {createClient() {throw Error("No network permitted");}};
     throw Error("Unmocked dependency " + name);

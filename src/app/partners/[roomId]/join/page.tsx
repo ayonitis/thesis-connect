@@ -260,7 +260,7 @@ export default function JoinRoomPage() {
         />
 
         {isLoadingRoom || loadedRoomId !== roomId && !roomError ? (
-          <section className="rounded-2xl border border-[#E0E2E6] bg-white p-6 text-sm text-[#5B6472]" role="status">
+          <section data-navigation-pending className="rounded-2xl border border-[#E0E2E6] bg-white p-6 text-sm text-[#5B6472]" role="status">
             Verifying room availability…
           </section>
         ) : null}
