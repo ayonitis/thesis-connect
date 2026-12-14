@@ -101,7 +101,7 @@ h4 {
 
 /* One local decorative asset for every route, never an interactive overlay. */
 .tc-app-background {
-  --tc-watermark: url("/branding/brac-university-monogram.svg");
+  --tc-watermark: url("/branding/thesis-connect-silhouette.png");
   position: relative;
   isolation: isolate;
   min-height: 100dvh;
@@ -116,14 +116,14 @@ h4 {
   background-image: var(--tc-watermark);
   background-repeat: no-repeat;
   background-size: contain;
-  opacity: 0.12;
+  opacity: 0.08;
 }
 
 .tc-app-background::before {
   position: fixed;
   inset: 0;
   background-position: center 52%;
-  background-size: min(78vw, 46rem) auto;
+  background-size: min(78vw, 46rem, 100svh) auto;
 }
 
 /* Existing opaque page wrappers would otherwise conceal the shared background.
@@ -142,19 +142,19 @@ h4 {
 .tc-watermark-dark::before {
   position: absolute;
   inset: 0;
-  background-position: right -2rem center;
-  background-size: auto 115%;
+  background-position: center;
+  background-size: contain;
   filter: brightness(0) invert(1);
 }
 
 @media (max-width: 40rem) {
   .tc-app-background::before {
-    background-size: 88vw auto;
+    background-size: min(88vw, 100svh) auto;
     background-position: center 35%;
   }
 
   .tc-watermark-dark::before {
-    background-position: right -3rem center;
-    background-size: auto 85%;
+    background-position: center;
+    background-size: contain;
   }
 }

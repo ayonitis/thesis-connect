@@ -160,12 +160,12 @@ test('one root watermark reaches every route without covering content or interce
   const layout=read('src/app/layout.tsx'), css=read('src/app/globals.css');
   assert.match(layout,/<div className="tc-app-background">\{children\}<\/div>/);
   assert.match(css,/\.tc-app-background > \.min-h-screen\s*\{\s*background-color: transparent;/);
-  assert.match(css,/\.tc-app-background::before,\s*\.tc-watermark-dark::before\s*\{[^}]*pointer-events: none;[^}]*user-select: none;[^}]*z-index: -1;[^}]*opacity: 0\.12;/);
+  assert.match(css,/\.tc-app-background::before,\s*\.tc-watermark-dark::before\s*\{[^}]*pointer-events: none;[^}]*user-select: none;[^}]*z-index: -1;[^}]*opacity: 0\.08;/);
   assert.match(css,/\.tc-app-background\s*\{[^}]*isolation: isolate;/);
-  assert.equal((css.match(/url\("\/branding\/brac-university-monogram.svg"\)/g)||[]).length,1);
+  assert.equal((css.match(/url\("\/branding\/thesis-connect-silhouette.png"\)/g)||[]).length,1);
   assert.match(css,/@media \(max-width: 40rem\)/);
-  assert.match(css,/background-size: min\(78vw, 46rem\) auto/);
-  assert.match(css,/background-size: 88vw auto/);
+  assert.match(css,/background-size: min\(78vw, 46rem, 100svh\) auto/);
+  assert.match(css,/background-size: min\(88vw, 100svh\) auto/);
   assert.doesNotMatch(read('src/app/page.tsx'),/tc-watermark-dark/);
   assert.match(read('src/app/page.tsx'),/<section className="rounded-\[34px\] bg-\[#1D1D1D\]/);
   assert.match(css,/filter: brightness\(0\) invert\(1\)/);
@@ -384,4 +384,23 @@ test('profile onboarding retains its single save action',async()=>{
   await h.initialize();
   assert.ok(h.all().some(n=>n.props.type==='submit'&&n.props.children==='Save and continue'));
   assert.ok(!h.all().some(n=>n.props.children==='Logout'));
+});
+
+
+test('Thesis Connect silhouette is a local transparent PNG with unchanged full-image proportions', async()=>{
+  const sharp=require('sharp');
+  const asset=path.join(root,'public/branding/thesis-connect-silhouette.png');
+  const metadata=await sharp(asset).metadata();
+  assert.equal(metadata.format,'png');assert.equal(metadata.width,1402);assert.equal(metadata.height,1122);assert.equal(metadata.hasAlpha,true);
+  assert.equal((await sharp(asset).stats()).isOpaque,false);
+  const css=read('src/app/globals.css');
+  assert.doesNotMatch(css,/url\([^)]*brac-university-monogram/);
+  assert.doesNotMatch(css,/background-size: (?:cover|auto 1[0-9]{2}%)/);
+  assert.match(css,/background-repeat: no-repeat/);
+  assert.match(css,/background-size: contain/);
+  for(const width of [320,360,390,430,768,1440]) {
+    const height=width>=768?900:720;
+    const renderedWidth=width<=640?Math.min(width*.88,height):Math.min(width*.78,736,height);
+    assert.ok(renderedWidth<=width);assert.ok(renderedWidth*1122/1402<=height);
+  }
 });
