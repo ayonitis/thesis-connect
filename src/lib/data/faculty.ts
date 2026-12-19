@@ -147,7 +147,7 @@ export async function getFacultyDirectory(
 ): Promise<FacultyDirectoryResult> {
   const { data, error } = await supabase
     .from("faculty_public")
-    .select(FACULTY_COLUMNS)
+    .select(`${FACULTY_COLUMNS}, official_profile`)
     .order("name", { ascending: true });
 
   if (error) {

@@ -5,7 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Footer } from "@/components/layout/footer";
 import { PageHeader } from "@/components/layout/page-header";
 import { LinkButton } from "@/components/ui/button";
-import { DEPARTMENTS } from "@/lib/departments";
+import { FacultyFilters } from "@/components/faculty/faculty-filters";
+import { departmentLabel, departmentOptions, designationGroup, filterFacultyDirectory, facultyInitials, DESIGNATION_ORDER, UNVERIFIED_DESIGNATION } from "@/lib/faculty-directory";
 import {
   getFacultyDirectory,
   type FacultyWithReviews,
@@ -15,7 +16,9 @@ import { summarizeFacultyReviews } from "@/lib/faculty-review-ratings";
 
 export default function FacultyDirectoryPage() {
   const [query, setQuery] = useState("");
-  const [department, setDepartment] = useState("all");
+  const [departments, setDepartments] = useState<string[]>([]);
+  const [rankings, setRankings] = useState<string[]>([]);
+  const [sort, setSort] = useState<"designation" | "alphabetical">("designation");
   const [faculty, setFaculty] = useState<FacultyWithReviews[]>([]);
   const [canViewReviews, setCanViewReviews] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -58,25 +61,16 @@ export default function FacultyDirectoryPage() {
     };
   }, []);
 
-  const filtered = useMemo(() => {
-    const normalizedQuery = query.trim().toLowerCase();
-
-    return faculty.filter((item) => {
-      const text = [
-  item.name,
-  item.department,
-  item.summary_note ?? "",
-]
-  .join(" ")
-  .toLowerCase();
-
-      const matchesQuery = text.includes(normalizedQuery);
-      const matchesDepartment =
-        department === "all" || item.department === department;
-
-      return matchesQuery && matchesDepartment;
-    });
-  }, [faculty, query, department]);
+  const filtered = useMemo(() => filterFacultyDirectory(faculty, query, departments, sort, rankings), [faculty, query, departments, sort, rankings]);
+  const options = useMemo(() => departmentOptions(faculty, query), [faculty, query]);
+  const groups = useMemo(() => {
+    const result = new Map<string, FacultyWithReviews[]>();
+    for (const item of filtered) {
+      const label = sort === "alphabetical" ? "All supervisors" : designationGroup(item.official_profile?.designation).label;
+      result.set(label, [...(result.get(label) ?? []), item]);
+    }
+    return [...result];
+  }, [filtered, sort]);
 
   return (
     <div className="min-h-screen bg-[#FFFFFF]">
@@ -104,39 +98,35 @@ export default function FacultyDirectoryPage() {
           </div>
         </section>
 
-        <section className="rounded-2xl border border-[#E0E2E6] bg-[#FAFBFC] p-4">
-          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-            <label className="text-sm lg:col-span-2">
-              <span className="mb-1.5 block font-medium text-[#2F3A4A]">
-                Search
-              </span>
-              <input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                className="tc-input"
-                placeholder="Search by faculty name, department, or summary"
-              />
-            </label>
-
-            <label className="text-sm">
-              <span className="mb-1.5 block font-medium text-[#2F3A4A]">
-                Department
-              </span>
-              <select
-                value={department}
-                onChange={(event) => setDepartment(event.target.value)}
-                className="tc-select"
-              >
-                <option value="all">All departments</option>
-                {DEPARTMENTS.map((item) => (
-                  <option key={item.value} value={item.value}>
-                    {item.value}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-        </section>
+        <div>
+          <div className="min-w-0">
+            <section aria-label="Search and sort supervisors" className="rounded-2xl border border-[#E0E2E6] bg-[#FAFBFC] p-4">
+              <div className="grid items-end gap-3 md:grid-cols-[minmax(0,1fr)_auto_auto]">
+                <label className="text-sm">
+                  <span className="mb-1.5 block font-medium text-[#2F3A4A]">Search supervisors</span>
+                  <input type="search" value={query} onChange={event => setQuery(event.target.value)} className="tc-input" placeholder="Name, initials, department or designation" />
+                </label>
+                <FacultyFilters
+                  options={options}
+                  selected={departments}
+                  onChange={values => {
+                    setDepartments(values);
+                    if (!values.includes("CSE")) setRankings([]);
+                  }}
+                  rankings={[...DESIGNATION_ORDER, UNVERIFIED_DESIGNATION]}
+                  selectedRankings={rankings}
+                  onRankingsChange={setRankings}
+                />
+                <label className="text-sm">
+                  <span className="mb-1.5 block font-medium text-[#2F3A4A]">Sort by</span>
+                  <select value={sort} onChange={event => setSort(event.target.value as typeof sort)} className="tc-select">
+                    <option value="designation">Academic designation</option>
+                    <option value="alphabetical">Alphabetical</option>
+                  </select>
+                </label>
+              </div>
+              {!loading && !error ? <p role="status" className="mt-3 text-sm text-[#5B6472]">{filtered.length} matching supervisor{filtered.length === 1 ? "" : "s"}</p> : null}
+            </section>
 
         {loading ? (
           <section data-navigation-pending className="mt-6 rounded-2xl border border-[#E0E2E6] bg-white p-10 text-center">
@@ -155,7 +145,7 @@ export default function FacultyDirectoryPage() {
             <p className="mt-2 text-sm text-[#7F1D1D]">{error}</p>
           </section>
         ) : (
-          <section className="mt-6 grid gap-4 md:grid-cols-2">
+          <section aria-label="Supervisor results" className="mt-6 space-y-6">
             {filtered.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-[#CBD2DC] bg-[#FBFCFD] p-10 text-center md:col-span-2">
                 <h2 className="text-xl font-semibold text-[#1F2937]">
@@ -170,7 +160,11 @@ export default function FacultyDirectoryPage() {
                 </p>
               </div>
             ) : (
-              filtered.map((item) => {
+              groups.map(([label, members]) => (
+                <section key={label} aria-label={label}>
+                  <h2 className="mb-3 border-b border-[#E0E2E6] pb-2 text-xl font-semibold text-[#1F2937]">{label} <span className="text-sm font-normal text-[#5B6472]">({members.length})</span></h2>
+                  <div className="grid gap-4 xl:grid-cols-2">
+              {members.map((item) => {
                 const summaries = summarizeFacultyReviews(item.reviews);
 
                 return (
@@ -179,19 +173,23 @@ export default function FacultyDirectoryPage() {
                     className="rounded-2xl border border-[#DCE0E6] bg-white p-5"
                   >
                     <div className="flex items-start justify-between gap-3">
-                      <h2 className="text-2xl font-semibold text-[#191C21]">
+                      <h3 className="text-2xl font-semibold text-[#191C21]">
                         {item.name}
-                      </h2>
+                      </h3>
                       <span className="rounded-full border border-[#D8DEE8] bg-[#F7F8FA] px-2.5 py-1 text-xs font-medium text-[#334155]">
                         {item.department}
                       </span>
                     </div>
 
+                    <p className="mt-2 text-sm font-medium text-[#425466]">{item.official_profile?.designation || "Designation not provided"}</p>
+                    {!designationGroup(item.official_profile?.designation).verified ? <p className="mt-1 text-xs text-[#6B7280]">Designation unverified</p> : null}
+                    <p className="mt-1 text-xs text-[#5B6472]">{departmentLabel(item.department)}{facultyInitials(item) ? ` · ${facultyInitials(item)}` : ""}</p>
+
                     {item.summary_note ? (
                       <section className="mt-3 rounded-xl border border-[#E3E7EE] bg-[#FAFBFC] p-3">
-                        <h3 className="text-sm font-semibold text-[#1F2937]">
+                        <h4 className="text-sm font-semibold text-[#1F2937]">
                           Profile Summary
-                        </h3>
+                        </h4>
                         <p className="mt-1 text-sm text-[#4B5563]">
                           {item.summary_note}
                         </p>
@@ -215,10 +213,15 @@ export default function FacultyDirectoryPage() {
                     </LinkButton>
                   </article>
                 );
-              })
+              })}
+                  </div>
+                </section>
+              ))
             )}
           </section>
         )}
+          </div>
+        </div>
       </main>
       <Footer />
     </div>

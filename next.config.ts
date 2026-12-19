@@ -11,6 +11,8 @@ if (process.env.VERCEL_ENV === "preview") {
   }
 }
 
-const nextConfig: NextConfig = {};
+const nextConfig: NextConfig = {
+  experimental: { agentUpgrade: "security" },
+};
 
 export default nextConfig;
