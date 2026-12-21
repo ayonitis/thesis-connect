@@ -74,7 +74,7 @@ export default function FacultyDirectoryPage() {
 
   return (
     <div className="min-h-screen bg-[#FFFFFF]">
-      <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
+      <main className="mx-auto w-full max-w-6xl pl-4 pr-14 py-6 sm:pl-6 md:px-6 lg:px-8">
         <PageHeader
           fallbackHref="/"
           title="Supervisor Reviews"
@@ -170,10 +170,10 @@ export default function FacultyDirectoryPage() {
                 return (
                   <article
                     key={item.id}
-                    className="rounded-2xl border border-[#DCE0E6] bg-white p-5"
+                    className="min-w-0 rounded-2xl border border-[#DCE0E6] bg-white p-5"
                   >
                     <div className="flex items-start justify-between gap-3">
-                      <h3 className="text-2xl font-semibold text-[#191C21]">
+                      <h3 className="min-w-0 break-words text-2xl font-semibold text-[#191C21]">
                         {item.name}
                       </h3>
                       <span className="rounded-full border border-[#D8DEE8] bg-[#F7F8FA] px-2.5 py-1 text-xs font-medium text-[#334155]">

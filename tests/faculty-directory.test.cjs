@@ -7,10 +7,10 @@ const ts = require("typescript");
 const React = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
 const root = path.resolve(__dirname, "..");
-function compile(file, imports = {}) {
+function compile(file, imports = {}, globals = {}) {
   const unit = { exports: {} };
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root,file),"utf8"), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText,
-    {module:unit,exports:unit.exports,require:name=>imports[name] || (name==='react/jsx-runtime'?require(name):(()=>{throw Error(name)})())});
+    {module:unit,exports:unit.exports,require:name=>imports[name] || (name==='react/jsx-runtime'?require(name):(()=>{throw Error(name)})()),...globals});
   return unit.exports;
 }
 const verifiedInitials = JSON.parse(fs.readFileSync(path.join(root,'src/lib/cse-faculty-initials.json'),'utf8'));
@@ -58,14 +58,14 @@ test('Alphabetical override and unknown department facet remain usable',()=>{
 });
 function hooks() {
   const slots=[];let index=0;const effects=[];
-  return {api:{useState(initial){const i=index++;if(!(i in slots))slots[i]=initial;return [slots[i],v=>slots[i]=typeof v==='function'?v(slots[i]):v]},useMemo:fn=>fn(),useId:()=> 'filter-panel',useEffect(fn){const i=index++;if(!(i in slots)){slots[i]=true;effects.push(fn)}}},reset(){index=0},effects};
+  return {api:{useState(initial){const i=index++;if(!(i in slots))slots[i]=initial;return [slots[i],v=>slots[i]=typeof v==='function'?v(slots[i]):v]},useMemo:fn=>fn(),useRef(initial){const i=index++;if(!(i in slots))slots[i]={current:initial};return slots[i]},useId:()=> 'filter-panel',useEffect(fn,deps){const i=index++;const previous=slots[i];if(!previous || deps.some((value,n)=>value!==previous.deps[n])){slots[i]={deps,cleanup:previous?.cleanup};effects.push(()=>{slots[i].cleanup?.();slots[i].cleanup=fn()})}}},reset(){index=0},effects,dispose(){slots.forEach(slot=>{if(typeof slot?.cleanup==='function')slot.cleanup()})}};
 }
 function nodes(value, all=[]) {if(Array.isArray(value))value.forEach(v=>nodes(v,all));else if(React.isValidElement(value)){all.push(value);nodes(value.props.children,all)}return all;}
 const Button=props=>React.createElement('button',props);
 test('Filter dropdown allows CSE only, disables WIP choices, has no search and preserves multi-select state',()=>{
-  let selected=[];let selectedRankings=[];
-  const Component=compile('src/components/faculty/faculty-filters.tsx',{'@/components/ui/button':{Button}}).FacultyFilters;
-  const render=()=>Component({options:helpers.departmentOptions(records),selected,onChange:value=>selected=value,rankings:[...helpers.DESIGNATION_ORDER,helpers.UNVERIFIED_DESIGNATION],selectedRankings,onRankingsChange:value=>selectedRankings=value});
+  let selected=[];let selectedRankings=[];const h=hooks();
+  const Component=compile('src/components/faculty/faculty-filters.tsx',{react:h.api,'@/components/ui/button':{Button}}).FacultyFilters;
+  const render=()=>{h.reset();return Component({options:helpers.departmentOptions(records),selected,onChange:value=>selected=value,rankings:[...helpers.DESIGNATION_ORDER,helpers.UNVERIFIED_DESIGNATION],selectedRankings,onRankingsChange:value=>selectedRankings=value})};
   let tree=render();assert.equal(tree.type,'details');
   assert.ok(renderToStaticMarkup(tree).includes('Filter'));
   assert.equal(nodes(tree).filter(n=>n.type==='input' && n.props.type!=='checkbox').length,0);
@@ -146,4 +146,53 @@ test('Ranking multi-select combines with department and query while preserving a
   assert.deepEqual(Array.from(helpers.filterFacultyDirectory(rows,'alice',['CSE'],'designation',ranks),p=>p.id),['c']);
   assert.deepEqual(Array.from(helpers.filterFacultyDirectory(rows,'',['CSE'],'designation',['Associate Professor']),p=>p.id),['a']);
   assert.equal(helpers.filterFacultyDirectory(rows,'',['CSE'],'designation',[]).length,4);
+});
+
+function mobileFilterHarness(mobile=true) {
+  const h=hooks();const listeners=new Map();const breakpointListeners=new Set();const focused=[];
+  class FakeNode {}
+  const inside=new FakeNode();const outside=new FakeNode();
+  const details={open:false,contains:target=>target===inside};
+  const media={matches:mobile,addEventListener(type,fn){assert.equal(type,'change');breakpointListeners.add(fn)},removeEventListener(type,fn){assert.equal(type,'change');breakpointListeners.delete(fn)}};
+  const document={addEventListener(type,fn){listeners.set(type,fn)},removeEventListener(type,fn){assert.equal(listeners.get(type),fn);listeners.delete(type)}};
+  const Component=compile('src/components/faculty/faculty-filters.tsx',{react:h.api,'@/components/ui/button':{Button}},{window:{matchMedia:()=>media},document,Node:FakeNode}).FacultyFilters;
+  let selected=['CSE'];let selectedRankings=['Professor'];let tree;
+  const render=()=>{
+    h.reset();tree=Component({options:helpers.departmentOptions(records),selected,onChange:value=>selected=value,rankings:[...helpers.DESIGNATION_ORDER,helpers.UNVERIFIED_DESIGNATION],selectedRankings,onRankingsChange:value=>selectedRankings=value});
+    tree.props.ref.current=details;
+    nodes(tree).find(n=>n.type==='summary').props.ref.current={focus:options=>focused.push(options)};
+    while(h.effects.length)h.effects.shift()();
+    return tree;
+  };
+  const toggle=value=>{details.open=value;tree.props.onToggle({target:details,currentTarget:details});return render()};
+  render();
+  return {render,toggle,listeners,breakpointListeners,media,inside,outside,details,focused,dispose:h.dispose,get tree(){return tree},get selected(){return selected},get selectedRankings(){return selectedRankings}};
+}
+
+test('Mobile filter outside tap and Escape close without resetting selections; inside taps remain open',()=>{
+  const f=mobileFilterHarness();f.toggle(true);
+  let summary=nodes(f.tree).find(n=>n.type==='summary');assert.equal(summary.props['aria-expanded'],true);
+  assert.equal(summary.props['aria-controls'],nodes(f.tree).find(n=>n.props.role==='region').props.id);
+  f.listeners.get('pointerdown')({target:f.inside});f.render();assert.equal(f.tree.props.open,true);
+  f.listeners.get('pointerdown')({target:f.outside});f.render();assert.equal(f.tree.props.open,false);assert.equal(f.listeners.size,0);
+  f.toggle(true);let prevented=false;f.listeners.get('keydown')({key:'Escape',preventDefault(){prevented=true}});f.render();
+  assert.equal(f.tree.props.open,false);assert.equal(prevented,true);assert.equal(f.focused.length,1);assert.equal(f.focused[0].preventScroll,true);
+  assert.deepEqual(Array.from(f.selected),['CSE']);assert.deepEqual(Array.from(f.selectedRankings),['Professor']);
+  f.toggle(true);assert.equal(nodes(f.tree).find(n=>n.props.name==='ranking' && n.props.value==='Professor').props.checked,true);
+  f.toggle(false);assert.equal(f.tree.props.open,false);f.dispose();assert.equal(f.breakpointListeners.size,0);
+});
+
+test('Nested ranking toggles do not close the filter; breakpoint changes close it and listeners clean up on unmount',()=>{
+  const f=mobileFilterHarness();f.toggle(true);
+  f.tree.props.onToggle({target:f.inside,currentTarget:{open:false}});f.render();assert.equal(f.tree.props.open,true);
+  f.media.matches=false;for(const listener of f.breakpointListeners)listener();f.render();assert.equal(f.tree.props.open,false);
+  assert.deepEqual(Array.from(f.selectedRankings),['Professor']);assert.equal(f.listeners.size,0);
+  f.media.matches=true;f.toggle(true);assert.equal(f.listeners.size,2);f.dispose();assert.equal(f.listeners.size,0);assert.equal(f.breakpointListeners.size,0);
+});
+
+test('Desktop dropdown retains native toggle behavior rather than mobile outside/Escape dismissal',()=>{
+  const f=mobileFilterHarness(false);f.toggle(true);
+  f.listeners.get('pointerdown')({target:f.outside});f.listeners.get('keydown')({key:'Escape',preventDefault(){throw Error('Desktop event should not be intercepted')}});
+  f.render();assert.equal(f.tree.props.open,true);assert.equal(f.focused.length,0);
+  f.toggle(false);assert.equal(f.tree.props.open,false);f.dispose();
 });

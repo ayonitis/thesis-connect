@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 
 type FacultyFiltersProps = {
@@ -12,14 +13,47 @@ type FacultyFiltersProps = {
 };
 
 export function FacultyFilters({ options, selected, onChange, rankings, selectedRankings, onRankingsChange }: FacultyFiltersProps) {
+  const [open, setOpen] = useState(false);
+  const detailsRef = useRef<HTMLDetailsElement>(null);
+  const summaryRef = useRef<HTMLElement>(null);
+  const panelId = useId();
+
+  useEffect(() => {
+    const mobile = window.matchMedia("(max-width: 767px)");
+    const closeAtBreakpoint = () => setOpen(false);
+    mobile.addEventListener("change", closeAtBreakpoint);
+    return () => mobile.removeEventListener("change", closeAtBreakpoint);
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const mobile = window.matchMedia("(max-width: 767px)");
+    const outside = (event: PointerEvent) => {
+      if (mobile.matches && event.target instanceof Node && !detailsRef.current?.contains(event.target)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (mobile.matches && event.key === "Escape") {
+        event.preventDefault();
+        setOpen(false);
+        summaryRef.current?.focus({ preventScroll: true });
+      }
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+
   return (
-    <details className="group relative min-w-0 self-end text-sm">
-      <summary className="flex h-11 cursor-pointer list-none items-center gap-2 rounded-xl border border-[#E0E2E6] bg-white px-4 font-medium [&::-webkit-details-marker]:hidden text-[#2F3A4A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2459A9]">
+    <details ref={detailsRef} open={open} onToggle={event => { if (event.target === event.currentTarget) setOpen(event.currentTarget.open); }} className="group fixed right-0 top-1/2 z-40 -translate-y-1/2 min-w-0 self-end text-sm md:relative md:right-auto md:top-auto md:z-auto md:translate-y-0">
+      <summary ref={summaryRef} aria-expanded={open} aria-controls={panelId} className="flex h-[88px] w-10 flex-col justify-center md:h-11 md:w-auto md:flex-row cursor-pointer list-none items-center gap-2 rounded-l-xl border border-[#E0E2E6] bg-white px-1 shadow-sm md:shadow-none md:rounded-xl md:px-4 font-medium [&::-webkit-details-marker]:hidden text-[#2F3A4A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2459A9]">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-4 w-4 shrink-0"><path d="M4 7h16M7 12h10M10 17h4" strokeLinecap="round" /></svg>
-        Filter {selected.length > 0 ? <span className="font-normal text-[#5B6472]">({selected.length})</span> : null}
-        <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" className="ml-auto h-4 w-4 shrink-0"><path d="m6 8 4 4 4-4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        Filter {selected.length + selectedRankings.length > 0 ? <span className="font-normal text-[#5B6472]"><span className="md:hidden">({selected.length + selectedRankings.length})</span><span className="hidden md:inline">({selected.length})</span></span> : null}
+        <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" className="ml-auto hidden h-4 w-4 shrink-0 md:block"><path d="m6 8 4 4 4-4" strokeLinecap="round" strokeLinejoin="round" /></svg>
       </summary>
-      <div className="absolute left-0 z-20 mt-2 max-h-[65vh] w-[min(24rem,calc(100vw-3rem))] overflow-y-auto rounded-xl border border-[#E0E2E6] bg-white p-3 shadow-lg">
+      <div id={panelId} role="region" aria-label="Supervisor filters" className="absolute right-12 top-1/2 z-20 max-h-[min(26rem,60dvh)] w-[min(18rem,calc(100vw-5rem))] -translate-y-1/2 touch-pan-y overflow-y-auto overscroll-contain md:left-0 md:right-auto md:top-full md:mt-2 md:max-h-[65vh] md:w-[min(24rem,calc(100vw-3rem))] md:translate-y-0 rounded-xl border border-[#E0E2E6] bg-white p-3 shadow-lg">
         <fieldset className="space-y-1">
           <legend className="mb-2 px-2 font-medium text-[#2F3A4A]">Faculties and departments</legend>
           {options.map(option => {
